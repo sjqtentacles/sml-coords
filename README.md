@@ -1,5 +1,7 @@
 # sml-coords
 
+[![CI](https://github.com/sjqtentacles/sml-coords/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-coords/actions/workflows/ci.yml)
+
 A zero-dependency Standard ML library for astronomical coordinate transformations and related utilities. Converts between equatorial, horizontal, ecliptic, and galactic coordinate systems; implements IAU 1976 precession; computes Greenwich and Local Sidereal Time; and provides atmospheric refraction corrections.
 
 ## API
