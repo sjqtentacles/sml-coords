@@ -67,7 +67,7 @@ eqToEcliptic lon,lat    = 285.3076, 61.7297
 eclipticToEq round-trip = 279.2300, 38.7800
 eqToGalactic l,b        = 67.4432, 19.2395
 galacticToEq round-trip = 279.2300, 38.7800
-precessEq +50y ra,dec   = 278.8100, 38.7364
+precessEq +50y ra,dec   = 279.6499, 38.8257
 refractionBennett(alt)  = 11.9297 arcmin
 parallacticAngle        = ~43.0876 deg
 ```
