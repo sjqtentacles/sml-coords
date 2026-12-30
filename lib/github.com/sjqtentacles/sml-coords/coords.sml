@@ -6,9 +6,21 @@ struct
   fun rad2deg x = x * 180.0 / Math.pi
 
   fun norm360 x =
-    let val n = Real.fromInt (floor (x / 360.0))
-        val r = x - 360.0 * n
-    in if r < 0.0 then r + 360.0 else r end
+    let val r = x - 360.0 * Real.realFloor (x / 360.0)
+    in
+      (* rounding can leave r outside [0,360): a full turn for a tiny negative x,
+         more than that once x has no fraction bits left. NaN and the infinities
+         end in the last branch as NaN. *)
+      if r >= 360.0 orelse r <= ~360.0 then norm360 r
+      else if r < 0.0 then
+        let val r' = r + 360.0 in if r' >= 360.0 then 0.0 else r' end
+      else r
+    end
+
+  (* Math.asin of a sine that rounding may have pushed just past 1 or -1, where
+     Math.asin is NaN *)
+  fun asinClamped s =
+    Math.asin (if s > 1.0 then 1.0 else if s < ~1.0 then ~1.0 else s)
 
   (* IAU 1958 galactic pole in J2000 equatorial *)
   val alphaGP = 192.85948
@@ -21,7 +33,7 @@ struct
         val decR = deg2rad dec
         val sinAlt = Math.sin latR * Math.sin decR
                    + Math.cos latR * Math.cos decR * Math.cos h
-        val alt = rad2deg (Math.asin sinAlt)
+        val alt = rad2deg (asinClamped sinAlt)
         val az  = rad2deg (Math.atan2
                     (~(Math.sin h) * Math.cos decR,
                      Math.sin decR * Math.cos latR
@@ -34,7 +46,7 @@ struct
         val azR  = deg2rad az
         val sinDec = Math.sin latR * Math.sin altR
                    + Math.cos latR * Math.cos altR * Math.cos azR
-        val dec = rad2deg (Math.asin sinDec)
+        val dec = rad2deg (asinClamped sinDec)
         val h   = rad2deg (Math.atan2
                     (~(Math.cos altR) * Math.sin azR,
                      Math.cos latR * Math.sin altR
@@ -50,7 +62,7 @@ struct
                      (Math.sin raR * Math.cos epsR
                       + Math.tan decR * Math.sin epsR,
                       Math.cos raR))
-        val lat  = rad2deg (Math.asin
+        val lat  = rad2deg (asinClamped
                      (Math.sin decR * Math.cos epsR
                       - Math.cos decR * Math.sin epsR * Math.sin raR))
     in {lon = norm360 lon, lat = lat} end
@@ -63,7 +75,7 @@ struct
                      (Math.sin lonR * Math.cos epsR
                       - Math.tan latR * Math.sin epsR,
                       Math.cos lonR))
-        val dec  = rad2deg (Math.asin
+        val dec  = rad2deg (asinClamped
                      (Math.sin latR * Math.cos epsR
                       + Math.cos latR * Math.sin epsR * Math.sin lonR))
     in {ra = norm360 ra, dec = dec} end
@@ -74,7 +86,7 @@ struct
         val decR = deg2rad dec
         val sinb = Math.sin decR * Math.sin dGP
                  + Math.cos decR * Math.cos dGP * Math.cos a
-        val b    = rad2deg (Math.asin sinb)
+        val b    = rad2deg (asinClamped sinb)
         val y    = Math.cos decR * Math.sin a
         val x    = Math.sin decR * Math.cos dGP
                  - Math.cos decR * Math.sin dGP * Math.cos a
@@ -87,7 +99,7 @@ struct
         val bR   = deg2rad b
         val sinDec = Math.sin bR * Math.sin dGP
                    + Math.cos bR * Math.cos dGP * Math.cos lc
-        val dec  = rad2deg (Math.asin sinDec)
+        val dec  = rad2deg (asinClamped sinDec)
         val y'   = Math.cos bR * Math.sin lc
         val x'   = Math.sin bR * Math.cos dGP
                  - Math.cos bR * Math.sin dGP * Math.cos lc
@@ -99,40 +111,42 @@ struct
   fun precessEq {fromJD, toJD, ra, dec} =
     let val t1 = (fromJD - 2451545.0) / 36525.0
         val dT = (toJD - fromJD) / 36525.0
-        val zetaA  = ((2306.2181 + 1.39656 * t1) * dT
-                      + 0.30188 * dT * dT
+        (* Lieske et al. 1977 (Meeus 21.2) *)
+        val lin = 2306.2181 + 1.39656 * t1 - 0.000139 * t1 * t1
+        val zetaA  = (lin * dT
+                      + (0.30188 - 0.000344 * t1) * dT * dT
                       + 0.017998 * dT * dT * dT) * arcsecToRad
-        val zA     = ((2306.2181 + 1.39656 * t1) * dT
-                      + 1.09468 * dT * dT
+        val zA     = (lin * dT
+                      + (1.09468 + 0.000066 * t1) * dT * dT
                       + 0.018203 * dT * dT * dT) * arcsecToRad
-        val thetaA = ((2004.3109 - 0.85330 * t1) * dT
-                      - 0.42665 * dT * dT
-                      - 0.041775 * dT * dT * dT) * arcsecToRad
+        val thetaA = ((2004.3109 - 0.85330 * t1 - 0.000217 * t1 * t1) * dT
+                      - (0.42665 + 0.000217 * t1) * dT * dT
+                      - 0.041833 * dT * dT * dT) * arcsecToRad
         (* Direction cosines of input *)
         val ra_r  = deg2rad ra
         val dec_r = deg2rad dec
         val cx = Math.cos dec_r * Math.cos ra_r
         val cy = Math.cos dec_r * Math.sin ra_r
         val cz = Math.sin dec_r
-        (* Step 1: Rz(-zeta) *)
+        (* Step 1: right ascension + zeta *)
         val cosZ = Math.cos zetaA
         val sinZ = Math.sin zetaA
-        val x1 =  cx * cosZ + cy * sinZ
-        val y1 = ~cx * sinZ + cy * cosZ
+        val x1 = cx * cosZ - cy * sinZ
+        val y1 = cx * sinZ + cy * cosZ
         val z1 = cz
-        (* Step 2: Ry(+theta) *)
+        (* Step 2: tilt by theta about the y axis *)
         val cosT = Math.cos thetaA
         val sinT = Math.sin thetaA
-        val x2 =  x1 * cosT + z1 * sinT
+        val x2 = x1 * cosT - z1 * sinT
         val y2 = y1
-        val z2 = ~x1 * sinT + z1 * cosT
-        (* Step 3: Rz(-zA) *)
+        val z2 = x1 * sinT + z1 * cosT
+        (* Step 3: right ascension + zA *)
         val cosZA = Math.cos zA
         val sinZA = Math.sin zA
-        val x3 =  x2 * cosZA + y2 * sinZA
-        val y3 = ~x2 * sinZA + y2 * cosZA
+        val x3 = x2 * cosZA - y2 * sinZA
+        val y3 = x2 * sinZA + y2 * cosZA
         val z3 = z2
-        val newDec = rad2deg (Math.asin z3)
+        val newDec = rad2deg (asinClamped z3)
         val newRa  = norm360 (rad2deg (Math.atan2 (y3, x3)))
     in {ra = newRa, dec = newDec} end
 

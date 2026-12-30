@@ -6,7 +6,7 @@ sig
   (* Local degree helpers *)
   val deg2rad : real -> real
   val rad2deg : real -> real
-  (* Normalize angle to [0,360) *)
+  (* Normalize angle to [0,360); NaN for NaN and the infinities *)
   val norm360  : real -> real
 
   (* Equatorial (RA/Dec in degrees) <-> Horizontal (alt/az in degrees)
